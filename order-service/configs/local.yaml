@@ -1,0 +1,19 @@
+server:
+  port: "8080"
+
+postgres:
+  host: localhost
+  port: 5432
+  user: postgres
+  password: postgres
+  dbname: postgres
+  sslmode: disable
+  schema: order_db
+
+kafka:
+  brokers:
+    - localhost:9092
+  orders_topic: orders
+  payments_topic: payments
+  inventory_topic: inventory
+  consumer_group: order-service

@@ -1,0 +1,60 @@
+# ── Compiled binaries ─────────────────────────────────────────────────────────
+/bin/
+# service binaries built locally inside service dirs (go build without -o)
+order-service/order-service
+payment-service/payment-service
+product-service/product-service
+
+# ── Makefile runtime ──────────────────────────────────────────────────────────
+/.pids/
+
+# ── Go ────────────────────────────────────────────────────────────────────────
+# go.sum must be committed — do NOT add it here
+vendor/
+*.exe
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+coverage.html
+coverage.out
+go.work
+go.work.sum
+
+# ── Frontend ──────────────────────────────────────────────────────────────────
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/.vercel/
+frontend/tsconfig.tsbuildinfo
+frontend/next-env.d.ts
+
+# ── Secrets & environment ─────────────────────────────────────────────────────
+# local.yaml and .env.example are safe reference configs — keep them tracked
+.env
+.env.local
+.env.*.local
+**/configs/production.yaml
+**/configs/prod.yaml
+*.pem
+*.key
+
+# ── Claude Code local settings ────────────────────────────────────────────────
+**/.claude/
+
+# ── Logs ──────────────────────────────────────────────────────────────────────
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# ── OS ────────────────────────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+
+# ── IDE ───────────────────────────────────────────────────────────────────────
+**/.idea/
+**/.vscode/
+*.swp
+*.swo

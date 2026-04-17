@@ -1,0 +1,16 @@
+server:
+  port: "8080"
+
+postgres:
+  host: postgres
+  port: 5432
+  user: postgres
+  password: ""   # override via POSTGRES_PASSWORD env var
+  dbname: product_db
+  sslmode: disable
+
+kafka:
+  brokers:
+    - kafka:9092
+  topic: product-events
+  consumer_group: product-service

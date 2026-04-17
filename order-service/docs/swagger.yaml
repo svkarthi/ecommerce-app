@@ -1,0 +1,184 @@
+basePath: /api/v1
+definitions:
+  order-service_internal_order_domain.Address:
+    properties:
+      city:
+        type: string
+      country:
+        type: string
+      state:
+        type: string
+      street:
+        type: string
+      zip:
+        type: string
+    type: object
+  order-service_internal_order_domain.Order:
+    properties:
+      created_at:
+        type: string
+      customer_id:
+        type: string
+      id:
+        type: string
+      items:
+        items:
+          $ref: '#/definitions/order-service_internal_order_domain.OrderItem'
+        type: array
+      shipping_address:
+        $ref: '#/definitions/order-service_internal_order_domain.Address'
+      status:
+        $ref: '#/definitions/order-service_internal_order_domain.OrderStatus'
+      total_amount:
+        type: number
+      updated_at:
+        type: string
+    type: object
+  order-service_internal_order_domain.OrderItem:
+    properties:
+      id:
+        type: string
+      name:
+        type: string
+      order_id:
+        type: string
+      price:
+        type: number
+      product_id:
+        type: string
+      quantity:
+        type: integer
+      subtotal:
+        type: number
+    type: object
+  order-service_internal_order_domain.OrderStatus:
+    enum:
+    - created
+    - confirmed
+    - failed
+    - shipped
+    - completed
+    - cancelled
+    type: string
+    x-enum-varnames:
+    - StatusCreated
+    - StatusConfirmed
+    - StatusFailed
+    - StatusShipped
+    - StatusCompleted
+    - StatusCancelled
+  order-service_internal_order_service.CreateOrderRequest:
+    properties:
+      customer_id:
+        type: string
+      items:
+        items:
+          $ref: '#/definitions/order-service_internal_order_service.ItemInput'
+        minItems: 1
+        type: array
+      shipping_address:
+        $ref: '#/definitions/order-service_internal_order_domain.Address'
+    required:
+    - customer_id
+    - items
+    type: object
+  order-service_internal_order_service.ItemInput:
+    properties:
+      name:
+        type: string
+      price:
+        type: number
+      product_id:
+        type: string
+      quantity:
+        type: integer
+    required:
+    - name
+    - price
+    - product_id
+    - quantity
+    type: object
+host: localhost:8080
+info:
+  contact: {}
+  description: REST API for managing orders in the e-commerce platform.
+  title: Order Service API
+  version: "1.0"
+paths:
+  /orders:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Order payload
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/order-service_internal_order_service.CreateOrderRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/order-service_internal_order_domain.Order'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "422":
+          description: Unprocessable Entity
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Create an order
+      tags:
+      - orders
+  /orders/{id}:
+    get:
+      parameters:
+      - description: Order ID
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/order-service_internal_order_domain.Order'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Get an order by ID
+      tags:
+      - orders
+swagger: "2.0"

@@ -1,0 +1,17 @@
+server:
+  port: "8081"
+
+postgres:
+  host: localhost
+  port: 5432
+  user: postgres
+  password: postgres
+  dbname: postgres
+  sslmode: disable
+  schema: payment_db
+
+kafka:
+  brokers:
+    - localhost:9092
+  topic: payments
+  consumer_group: payment-service

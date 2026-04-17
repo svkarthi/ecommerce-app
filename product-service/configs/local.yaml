@@ -1,0 +1,17 @@
+server:
+  port: "8082"
+
+postgres:
+  host: localhost
+  port: 5432
+  user: postgres
+  password: postgres
+  dbname: postgres
+  sslmode: disable
+  schema: product_db
+
+kafka:
+  brokers:
+    - localhost:9092
+  topic: product-events
+  consumer_group: product-service

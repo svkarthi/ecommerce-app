@@ -1,0 +1,47 @@
+# ── Compiled binaries ─────────────────────────────────────────────────────────
+product-service
+/bin/
+/dist/
+*.exe
+*.dll
+*.so
+*.dylib
+
+# ── Go ────────────────────────────────────────────────────────────────────────
+# go.sum must be committed — do NOT add it here
+vendor/
+*.test
+*.out
+coverage.html
+coverage.out
+go.work
+go.work.sum
+
+# ── Secrets & environment ─────────────────────────────────────────────────────
+# configs/local.yaml is a safe reference — keep it tracked
+.env
+.env.local
+.env.*.local
+configs/production.yaml
+configs/prod.yaml
+*.pem
+*.key
+
+# ── Claude Code local settings ────────────────────────────────────────────────
+.claude/
+
+# ── Logs ──────────────────────────────────────────────────────────────────────
+*.log
+
+# ── OS ────────────────────────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+
+# ── IDE ───────────────────────────────────────────────────────────────────────
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# ── Docker ────────────────────────────────────────────────────────────────────
+postgres_data/
