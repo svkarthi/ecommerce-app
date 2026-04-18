@@ -4,7 +4,7 @@ import (
 	"net/http"
 
 	"product-service/internal/common"
-	"product-service/internal/product/postgres"
+	"product-service/internal/product/repository"
 	"product-service/internal/product/service"
 
 	"github.com/gin-gonic/gin"
@@ -42,7 +42,7 @@ func NewRouter(handler *Handler, logger *zap.Logger) *gin.Engine {
 }
 
 func RegisterProductRoutes(r *gin.RouterGroup, logger *zap.Logger, db *pgxpool.Pool) {
-	repo := postgres.NewRepository(db)
+	repo := repository.NewRepository(db)
 	svc := service.NewService(repo)
 	h := NewHandler(svc, logger)
 

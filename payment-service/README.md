@@ -23,21 +23,20 @@ Processes payments for the ecommerce platform.
 
 ```
 payment-service/
-├── cmd/main.go                         # Entry point
+├── cmd/main.go                         # Entry point — wiring only, no logic
 ├── configs/
 │   ├── local.yaml
 │   └── production.yaml
 ├── internal/
 │   ├── common/middleware.go            # Logger + recovery middleware
 │   ├── config/config.go                # Viper config loader
-│   ├── kafka/
-│   │   ├── producer.go                 # EventPublisher interface + impl
-│   │   └── consumer.go                 # Event consumer with handler registry
 │   └── payment/
 │       ├── domain/                     # Structs, event types, sentinel errors
 │       ├── service/                    # Business logic + Repository interface
-│       ├── postgres/                   # pgx repository implementation
-│       └── handler/                    # Gin handlers + route registration
+│       ├── repository/                 # pgx repository implementation
+│       ├── handler/                    # Gin handlers + route registration
+│       ├── consumer/                   # Kafka event handlers (payment orchestration)
+│       └── messaging/                  # Kafka producer + consumer infrastructure
 └── go.mod
 ```
 

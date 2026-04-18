@@ -1,7 +1,7 @@
 package handler
 
 import (
-	"product-service/internal/inventory/postgres"
+	"product-service/internal/inventory/repository"
 	"product-service/internal/inventory/service"
 
 	"github.com/gin-gonic/gin"
@@ -10,7 +10,7 @@ import (
 )
 
 func RegisterInventoryRoutes(r *gin.RouterGroup, logger *zap.Logger, db *pgxpool.Pool) {
-	repo := postgres.NewRepository(db)
+	repo := repository.NewRepository(db)
 	svc := service.NewService(db, repo)
 	h := NewHandler(svc, logger)
 

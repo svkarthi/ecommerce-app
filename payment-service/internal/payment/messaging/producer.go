@@ -1,4 +1,4 @@
-package kafka
+package messaging
 
 import (
 	"context"
@@ -8,7 +8,7 @@ import (
 
 	kafkago "github.com/segmentio/kafka-go"
 
-	"product-service/internal/product/domain"
+	"payment-service/internal/payment/domain"
 )
 
 type EventPublisher interface {
@@ -38,7 +38,7 @@ func (p *producer) Publish(ctx context.Context, event domain.Event) error {
 	}
 
 	if err := p.writer.WriteMessages(ctx, kafkago.Message{
-		Key:   []byte(string(event.Type)),
+		Key:   []byte(string(event.EventType)),
 		Value: payload,
 		Time:  time.Now(),
 	}); err != nil {

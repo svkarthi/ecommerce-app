@@ -10,7 +10,7 @@ import (
 	"go.uber.org/zap"
 
 	"payment-service/internal/common"
-	"payment-service/internal/payment/postgres"
+	"payment-service/internal/payment/repository"
 	"payment-service/internal/payment/service"
 )
 
@@ -40,7 +40,7 @@ func NewRouter(handler *Handler, logger *zap.Logger) *gin.Engine {
 }
 
 func RegisterPaymentRoutes(r *gin.RouterGroup, logger *zap.Logger, db *pgxpool.Pool) {
-	repo := postgres.NewRepository(db)
+	repo := repository.NewRepository(db)
 	svc := service.NewService(repo)
 	h := NewHandler(svc, logger)
 

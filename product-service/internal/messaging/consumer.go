@@ -1,4 +1,4 @@
-package kafka
+package messaging
 
 import (
 	"context"
@@ -9,7 +9,7 @@ import (
 	kafkago "github.com/segmentio/kafka-go"
 	"go.uber.org/zap"
 
-	"payment-service/internal/payment/domain"
+	"product-service/internal/product/domain"
 )
 
 type MessageHandler func(ctx context.Context, event domain.Event) error
@@ -57,15 +57,15 @@ func (c *Consumer) Run(ctx context.Context) error {
 			continue
 		}
 
-		handler, ok := c.handlers[event.EventType]
+		handler, ok := c.handlers[event.Type]
 		if !ok {
-			c.logger.Debug("kafka consumer: no handler", zap.String("type", string(event.EventType)))
+			c.logger.Debug("kafka consumer: no handler", zap.String("type", string(event.Type)))
 			continue
 		}
 
 		if err := handler(ctx, event); err != nil {
 			c.logger.Error("kafka consumer: handler error",
-				zap.String("type", string(event.EventType)),
+				zap.String("type", string(event.Type)),
 				zap.Error(err),
 			)
 		}

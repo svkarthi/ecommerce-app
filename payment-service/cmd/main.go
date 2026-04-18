@@ -9,7 +9,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -28,11 +27,8 @@ import (
 	_ "payment-service/docs"
 	"payment-service/internal/common"
 	"payment-service/internal/config"
-	"payment-service/internal/kafka"
-	"payment-service/internal/payment/domain"
+	paymentConsumer "payment-service/internal/payment/consumer"
 	paymentHandler "payment-service/internal/payment/handler"
-	"payment-service/internal/payment/postgres"
-	"payment-service/internal/payment/service"
 )
 
 func main() {
@@ -56,10 +52,11 @@ func main() {
 	}
 	logger.Info("connected to postgres")
 
-	// Kafka
-	publisher := kafka.NewProducer(cfg.Kafka.Brokers, cfg.Kafka.Topic)
-	consumer := kafka.NewConsumer(cfg.Kafka.Brokers, cfg.Kafka.Topic, cfg.Kafka.ConsumerGroup, logger)
-	defer consumer.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	closeConsumer := paymentConsumer.RegisterConsumerHandlers(ctx, pool, cfg.Kafka, logger)
+	defer closeConsumer()
 
 	// Router
 	gin.SetMode(gin.ReleaseMode)
@@ -84,32 +81,6 @@ func main() {
 	api := r.Group("/api/v1")
 	paymentHandler.RegisterPaymentRoutes(api, logger, pool)
 
-	// Kafka: payment.process → process payment, emit payment.success or payment.failed
-	repo := postgres.NewRepository(pool)
-	svc := service.NewService(repo)
-
-	consumer.Register(domain.EventPaymentProcess, func(ctx context.Context, event domain.Event) error {
-		b, _ := json.Marshal(event.Payload)
-		var req service.ProcessRequest
-		if err := json.Unmarshal(b, &req); err != nil {
-			return fmt.Errorf("payment.process: unmarshal payload: %w", err)
-		}
-
-		payment, err := svc.Process(ctx, req)
-		if err != nil {
-			_ = publisher.Publish(ctx, domain.NewEvent(domain.EventPaymentFailed, map[string]any{
-				"order_id": req.OrderID,
-				"reason":   err.Error(),
-			}))
-			return nil
-		}
-
-		return publisher.Publish(ctx, domain.NewEvent(domain.EventPaymentSuccess, map[string]any{
-			"order_id": payment.OrderID,
-			"amount":   payment.Amount,
-		}))
-	})
-
 	// HTTP server
 	srv := &http.Server{
 		Addr:         fmt.Sprintf(":%s", cfg.Server.Port),
@@ -118,15 +89,6 @@ func main() {
 		WriteTimeout: 15 * time.Second,
 		IdleTimeout:  60 * time.Second,
 	}
-
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-
-	go func() {
-		if err := consumer.Run(ctx); err != nil {
-			logger.Error("kafka consumer stopped", zap.Error(err))
-		}
-	}()
 
 	go func() {
 		logger.Info("server started", zap.String("addr", srv.Addr))

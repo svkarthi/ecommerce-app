@@ -20,15 +20,16 @@ Manages the product catalog and inventory for the ecommerce platform.
 
 ## Architecture
 
-Hexagonal architecture adapted for Go idioms.
+Clean Architecture adapted for Go idioms.
 
 - **Domain** (`domain/`) — pure structs and `EventType` constants. Zero external imports.
 - **Common** (`common/`) — shared sentinel errors (`ErrProductNotFound`, `ErrInsufficientStock`, `ErrInvalidPrice`) and middleware.
-- **Application core** (`service/`) — business logic and outbound port interfaces (`Repository`). Owns the contracts for what it needs.
+- **Service** (`service/`) — business logic and outbound port interfaces (`Repository`). Owns the contracts for what it needs.
 - **Adapters** — depend on the core, never the reverse:
-  - `handler/` — HTTP adapter. Defines inbound interface it consumes (idiomatic Go: consumer-owned interfaces).
-  - `postgres/` — implements `service.Repository` via pgx.
-  - `kafka/` — pure transport layer. Owns `EventPublisher` interface and `Consumer` routing.
+  - `handler/` — HTTP adapter.
+  - `repository/` — implements `service.Repository` via pgx.
+  - `consumer/` — Kafka event handlers (application layer orchestration).
+  - `messaging/` — pure infrastructure. Owns `EventPublisher` interface and `Consumer` routing.
 
 ## Directory Structure
 
@@ -45,19 +46,18 @@ product-service/
 │   │   ├── errors.go                   # Sentinel errors shared across packages
 │   │   └── middleware.go               # StructuredLogger + Recovery middleware
 │   ├── config/config.go                # Viper config loader
-│   ├── kafka/
-│   │   ├── producer.go                 # EventPublisher interface + kafka writer
-│   │   └── consumer.go                 # Consumer — routes by domain.EventType
+│   ├── messaging/                      # Kafka producer + consumer infrastructure (shared)
 │   ├── product/
 │   │   ├── domain/                     # Product entity, EventType constants
 │   │   ├── service/                    # Service struct, Repository interface, DTOs
-│   │   ├── postgres/                   # pgx implementation of service.Repository
+│   │   ├── repository/                 # pgx implementation of service.Repository
 │   │   └── handler/                    # Gin handlers + RegisterProductRoutes
 │   └── inventory/
 │       ├── domain/
 │       ├── service/                    # Service struct, Repository interface, DTOs
-│       ├── postgres/                   # pgx implementation of service.Repository
-│       └── handler/                    # Gin handlers + RegisterInventoryRoutes
+│       ├── repository/                 # pgx implementation of service.Repository
+│       ├── handler/                    # Gin handlers + RegisterInventoryRoutes
+│       └── consumer/                   # Kafka event handlers (inventory reservation)
 └── go.mod
 ```
 
@@ -138,7 +138,7 @@ Base path: `/api/v1`
 { "type": "inventory.reserved", "payload": { ... } }
 ```
 
-The `internal/kafka` package handles serialisation. Events are `domain.Event` structs; the message key is the event type string and the consumer routes by `domain.EventType`.
+The `internal/messaging` package handles serialisation. Events are `domain.Event` structs; the message key is the event type string and the consumer routes by `domain.EventType`.
 
 ### Inventory Flow
 

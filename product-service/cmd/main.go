@@ -9,7 +9,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -28,11 +27,8 @@ import (
 	_ "product-service/docs"
 	"product-service/internal/common"
 	"product-service/internal/config"
+	invConsumer "product-service/internal/inventory/consumer"
 	invHandler "product-service/internal/inventory/handler"
-	invPostgres "product-service/internal/inventory/postgres"
-	invService "product-service/internal/inventory/service"
-	"product-service/internal/kafka"
-	"product-service/internal/product/domain"
 	prodHandler "product-service/internal/product/handler"
 )
 
@@ -57,10 +53,11 @@ func main() {
 	}
 	logger.Info("connected to postgres")
 
-	// Kafka
-	publisher := kafka.NewProducer(cfg.Kafka.Brokers, cfg.Kafka.Topic)
-	consumer := kafka.NewConsumer(cfg.Kafka.Brokers, cfg.Kafka.Topic, cfg.Kafka.ConsumerGroup, logger)
-	defer consumer.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	closeConsumer := invConsumer.RegisterConsumerHandlers(ctx, pool, cfg.Kafka, logger)
+	defer closeConsumer()
 
 	// Router
 	r := gin.New()
@@ -84,28 +81,6 @@ func main() {
 	prodHandler.RegisterProductRoutes(api, logger, pool)
 	invHandler.RegisterInventoryRoutes(api, logger, pool)
 
-	// Kafka: inventory.reserve → reserve stock, emit inventory.reserved or inventory.failed
-	invRepo := invPostgres.NewRepository(pool)
-	invSvc := invService.NewService(pool, invRepo)
-
-	consumer.Register(domain.EventInventoryReserve, func(ctx context.Context, event domain.Event) error {
-		b, _ := json.Marshal(event.Payload)
-		var req invService.ReserveRequest
-		if err := json.Unmarshal(b, &req); err != nil {
-			return fmt.Errorf("inventory.reserve: unmarshal payload: %w", err)
-		}
-
-		if err := invSvc.Reserve(req); err != nil {
-			_ = publisher.Publish(ctx, domain.Event{Type: domain.EventInventoryFailed, Payload: map[string]string{
-				"order_id": req.OrderID,
-				"reason":   err.Error(),
-			}})
-			return nil
-		}
-
-		return publisher.Publish(ctx, domain.Event{Type: domain.EventInventoryReserved, Payload: req})
-	})
-
 	// HTTP server
 	srv := &http.Server{
 		Addr:         fmt.Sprintf(":%s", cfg.Server.Port),
@@ -114,15 +89,6 @@ func main() {
 		WriteTimeout: 15 * time.Second,
 		IdleTimeout:  60 * time.Second,
 	}
-
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-
-	go func() {
-		if err := consumer.Run(ctx); err != nil {
-			logger.Error("kafka consumer stopped", zap.Error(err))
-		}
-	}()
 
 	go func() {
 		logger.Info("server started",
