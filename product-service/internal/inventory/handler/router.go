@@ -14,7 +14,7 @@ func RegisterInventoryRoutes(r *gin.RouterGroup, logger *zap.Logger, db *pgxpool
 	svc := service.NewService(db, repo)
 	h := NewHandler(svc, logger)
 
-	inventoryV1 := r.Group("/v1/inventory")
+	inventoryV1 := r.Group("/inventory")
 	{
 		inventoryV1.GET("/:product_id", h.GetByProductID)
 		inventoryV1.POST("/reserve", h.Reserve)

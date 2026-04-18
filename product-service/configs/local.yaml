@@ -13,5 +13,5 @@ postgres:
 kafka:
   brokers:
     - localhost:9092
-  topic: product-events
+  topic: inventory
   consumer_group: product-service

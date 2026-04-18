@@ -9,6 +9,6 @@ const (
 )
 
 type Event struct {
-	Type    EventType `json:"type"`
+	Type    EventType `json:"event_type"`
 	Payload any       `json:"payload"`
 }

@@ -96,16 +96,13 @@ run: build
 
 stop:
 	@echo "Stopping services..."
-	@for f in $(PIDDIR)/order.pid $(PIDDIR)/payment.pid $(PIDDIR)/product.pid $(PIDDIR)/frontend.pid; do \
-		[ -f "$$f" ] || continue; \
-		pid=$$(cat $$f); \
-		if kill $$pid 2>/dev/null; then \
-			echo "  ✓ stopped PID $$pid ($$f)"; \
-		else \
-			echo "  – PID $$pid already gone ($$f)"; \
-		fi; \
-		rm -f $$f; \
+	@for port in 8080 8081 8082 3000; do \
+		pids=$$(lsof -ti tcp:$$port 2>/dev/null); \
+		[ -n "$$pids" ] || continue; \
+		echo "  ✓ killing port $$port (PIDs: $$pids)"; \
+		echo $$pids | xargs kill -9 2>/dev/null; \
 	done
+	@rm -f $(PIDDIR)/*.pid
 
 # ── Tidy ───────────────────────────────────────────────────────────────────────
 

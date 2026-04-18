@@ -26,7 +26,7 @@ Saga orchestrator for the ecommerce platform. Creates orders and coordinates inv
 
 ```
 order-service/
-├── cmd/main.go                         # Entry point + saga wiring
+├── cmd/main.go                         # Entry point + wiring
 ├── configs/
 │   └── local.yaml
 ├── db/
@@ -37,14 +37,13 @@ order-service/
 ├── internal/
 │   ├── common/middleware.go            # Logger + recovery middleware
 │   ├── config/config.go                # Viper config loader
-│   ├── kafka/
-│   │   ├── producer.go                 # EventPublisher interface + impl
-│   │   └── consumer.go                 # Event consumer with handler registry
 │   └── order/
-│       ├── domain/                     # Structs, event types, sentinel errors
+│       ├── domain/                     # Entities, event types, sentinel errors
 │       ├── service/                    # Business logic + Repository interface
-│       ├── postgres/                   # pgx repository implementation
-│       └── handler/                    # Gin handlers + route registration
+│       ├── repository/                 # pgx repository implementation
+│       ├── handler/                    # Gin handlers + route registration
+│       ├── consumer/                   # Kafka event handlers (saga orchestration)
+│       └── messaging/                  # Kafka producer + consumer infrastructure
 └── go.mod
 ```
 

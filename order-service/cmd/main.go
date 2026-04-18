@@ -9,7 +9,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -18,8 +17,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	swaggerFiles "github.com/swaggo/files"
 	ginSwagger "github.com/swaggo/gin-swagger"
@@ -28,11 +27,8 @@ import (
 	_ "order-service/docs"
 	"order-service/internal/common"
 	"order-service/internal/config"
-	"order-service/internal/kafka"
-	"order-service/internal/order/domain"
 	orderHandler "order-service/internal/order/handler"
-	"order-service/internal/order/postgres"
-	"order-service/internal/order/service"
+	orderConsumer "order-service/internal/order/consumer"
 )
 
 func main() {
@@ -56,64 +52,12 @@ func main() {
 	}
 	logger.Info("connected to postgres")
 
-	// Kafka producers
-	ordersProducer := kafka.NewProducer(cfg.Kafka.Brokers, cfg.Kafka.OrdersTopic)
-	paymentsProducer := kafka.NewProducer(cfg.Kafka.Brokers, cfg.Kafka.PaymentsTopic)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 
-	// Kafka consumers
-	inventoryConsumer := kafka.NewConsumer(cfg.Kafka.Brokers, cfg.Kafka.InventoryTopic, cfg.Kafka.ConsumerGroup, logger)
-	paymentsConsumer := kafka.NewConsumer(cfg.Kafka.Brokers, cfg.Kafka.PaymentsTopic, cfg.Kafka.ConsumerGroup, logger)
-	defer inventoryConsumer.Close()
-	defer paymentsConsumer.Close()
-
-	// Service
-	repo := postgres.NewRepository(pool)
-	svc := service.NewService(repo)
-
-	// Saga: inventory.reserved → publish payment.process
-	inventoryConsumer.Register(domain.EventInventoryReserved, func(ctx context.Context, event domain.Event) error {
-		b, _ := json.Marshal(event.Payload)
-		var payload struct {
-			OrderID uuid.UUID `json:"order_id"`
-		}
-		if err := json.Unmarshal(b, &payload); err != nil {
-			return fmt.Errorf("inventory.reserved: unmarshal: %w", err)
-		}
-
-		order, err := svc.GetByID(ctx, payload.OrderID)
-		if err != nil {
-			return fmt.Errorf("inventory.reserved: get order: %w", err)
-		}
-
-		return paymentsProducer.Publish(ctx, domain.NewEvent(domain.EventPaymentProcess, map[string]any{
-			"order_id": order.ID,
-			"amount":   order.TotalAmount,
-		}))
-	})
-
-	// Saga: payment.success → status = CONFIRMED
-	paymentsConsumer.Register(domain.EventPaymentSuccess, func(ctx context.Context, event domain.Event) error {
-		b, _ := json.Marshal(event.Payload)
-		var payload struct {
-			OrderID uuid.UUID `json:"order_id"`
-		}
-		if err := json.Unmarshal(b, &payload); err != nil {
-			return fmt.Errorf("payment.success: unmarshal: %w", err)
-		}
-		return svc.UpdateStatus(ctx, payload.OrderID, domain.StatusConfirmed)
-	})
-
-	// Saga: payment.failed → status = FAILED
-	paymentsConsumer.Register(domain.EventPaymentFailed, func(ctx context.Context, event domain.Event) error {
-		b, _ := json.Marshal(event.Payload)
-		var payload struct {
-			OrderID uuid.UUID `json:"order_id"`
-		}
-		if err := json.Unmarshal(b, &payload); err != nil {
-			return fmt.Errorf("payment.failed: unmarshal: %w", err)
-		}
-		return svc.UpdateStatus(ctx, payload.OrderID, domain.StatusFailed)
-	})
+	// Saga handlers
+	closeConsumers := orderConsumer.RegisterSagaHandlers(ctx, pool, cfg.Kafka, logger)
+	defer closeConsumers()
 
 	// Router
 	gin.SetMode(gin.ReleaseMode)
@@ -121,6 +65,14 @@ func main() {
 	r := gin.New()
 	r.Use(common.Recovery(logger))
 	r.Use(common.StructuredLogger(logger))
+	r.Use(cors.New(cors.Config{
+		AllowAllOrigins:  true,
+		AllowMethods:     []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
+		AllowHeaders:     []string{"Origin", "Content-Type", "Authorization"},
+		ExposeHeaders:    []string{"Content-Length"},
+		AllowCredentials: false,
+		MaxAge:           12 * time.Hour,
+	}))
 
 	r.GET("/health", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"status": "ok"})
@@ -128,7 +80,7 @@ func main() {
 	r.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
 
 	api := r.Group("/api/v1")
-	orderHandler.RegisterOrderRoutes(api, logger, pool, ordersProducer)
+	orderHandler.RegisterOrderRoutes(api, logger, pool, cfg.Kafka)
 
 	// HTTP server
 	srv := &http.Server{
@@ -138,21 +90,6 @@ func main() {
 		WriteTimeout: 15 * time.Second,
 		IdleTimeout:  60 * time.Second,
 	}
-
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-
-	go func() {
-		if err := inventoryConsumer.Run(ctx); err != nil {
-			logger.Error("inventory consumer stopped", zap.Error(err))
-		}
-	}()
-
-	go func() {
-		if err := paymentsConsumer.Run(ctx); err != nil {
-			logger.Error("payments consumer stopped", zap.Error(err))
-		}
-	}()
 
 	go func() {
 		logger.Info("server started", zap.String("addr", srv.Addr))

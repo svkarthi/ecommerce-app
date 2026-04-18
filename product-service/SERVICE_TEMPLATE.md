@@ -110,14 +110,14 @@ Config is loaded from `configs/<APP_ENV>.yaml` (default: `local`). Environment v
 
 ```yaml
 server:
-  port: "8080"
+  port: "8082"
 
 postgres:
   host: localhost
   port: 5432
   user: postgres
   password: ""       # required — service fails to start if empty
-  dbname: ecommerce
+  dbname: postgres
   sslmode: disable
   schema: public
 

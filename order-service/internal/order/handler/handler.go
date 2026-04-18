@@ -62,11 +62,16 @@ func (h *Handler) CreateOrder(c *gin.Context) {
 		return
 	}
 
-	event := domain.NewEvent(domain.EventOrderCreated, map[string]any{
-		"order_id":     order.ID,
-		"customer_id":  order.CustomerID,
-		"total_amount": order.TotalAmount,
-		"items":        order.Items,
+	items := make([]map[string]any, len(order.Items))
+	for i, item := range order.Items {
+		items[i] = map[string]any{
+			"product_id": item.ProductID,
+			"quantity":   item.Quantity,
+		}
+	}
+	event := domain.NewEvent(domain.EventInventoryReserve, map[string]any{
+		"order_id": order.ID,
+		"items":    items,
 	})
 	if err := h.publisher.Publish(c.Request.Context(), event); err != nil {
 		h.logger.Error("publish order.created failed", zap.String("order_id", order.ID.String()), zap.Error(err))

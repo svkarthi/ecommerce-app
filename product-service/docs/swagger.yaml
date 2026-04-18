@@ -61,7 +61,7 @@ definitions:
       price:
         type: number
     type: object
-host: localhost:8080
+host: localhost:8082
 info:
   contact: {}
   description: REST API for managing products in the e-commerce platform.
