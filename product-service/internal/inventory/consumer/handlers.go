@@ -16,7 +16,7 @@ import (
 )
 
 type inventoryService interface {
-	Reserve(req invService.ReserveRequest) error
+	Reserve(ctx context.Context, req invService.ReserveRequest) error
 }
 
 type handlers struct {
@@ -31,7 +31,7 @@ func (h *handlers) onInventoryReserve(ctx context.Context, event domain.Event) e
 		return fmt.Errorf("inventory.reserve: unmarshal payload: %w", err)
 	}
 
-	if err := h.svc.Reserve(req); err != nil {
+	if err := h.svc.Reserve(ctx, req); err != nil {
 		_ = h.publisher.Publish(ctx, domain.Event{Type: domain.EventInventoryFailed, Payload: map[string]string{
 			"order_id": req.OrderID,
 			"reason":   err.Error(),

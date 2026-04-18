@@ -15,8 +15,8 @@ import (
 
 type InventoryService interface {
 	GetByProductID(ctx context.Context, productID string) (*domain.Inventory, error)
-	Reserve(req service.ReserveRequest) error
-	Update(productID string, req service.UpdateRequest) error
+	Reserve(ctx context.Context, req service.ReserveRequest) error
+	Update(ctx context.Context, productID string, req service.UpdateRequest) error
 }
 
 type Handler struct {
@@ -73,7 +73,7 @@ func (h *Handler) Reserve(c *gin.Context) {
 		return
 	}
 
-	if err := h.svc.Reserve(req); err != nil {
+	if err := h.svc.Reserve(c.Request.Context(), req); err != nil {
 		if errors.Is(err, common.ErrInsufficientStock) {
 			c.JSON(http.StatusUnprocessableEntity, gin.H{"error": err.Error()})
 			return
@@ -107,7 +107,7 @@ func (h *Handler) Update(c *gin.Context) {
 		return
 	}
 
-	if err := h.svc.Update(productID, req); err != nil {
+	if err := h.svc.Update(c.Request.Context(), productID, req); err != nil {
 		if errors.Is(err, common.ErrProductNotFound) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "product not found"})
 			return

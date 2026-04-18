@@ -7,10 +7,16 @@ import (
 	"time"
 
 	kafkago "github.com/segmentio/kafka-go"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/codes"
+	semconv "go.opentelemetry.io/otel/semconv/v1.26.0"
+	"go.opentelemetry.io/otel/trace"
 	"go.uber.org/zap"
 
 	"payment-service/internal/payment/domain"
 )
+
+const tracerName = "payment-service/messaging"
 
 type MessageHandler func(ctx context.Context, event domain.Event) error
 
@@ -18,6 +24,31 @@ type Consumer struct {
 	reader   *kafkago.Reader
 	handlers map[domain.EventType]MessageHandler
 	logger   *zap.Logger
+}
+
+type headerCarrier struct {
+	headers *[]kafkago.Header
+}
+
+func (c *headerCarrier) Get(key string) string {
+	for _, h := range *c.headers {
+		if h.Key == key {
+			return string(h.Value)
+		}
+	}
+	return ""
+}
+
+func (c *headerCarrier) Set(key, value string) {
+	*c.headers = append(*c.headers, kafkago.Header{Key: key, Value: []byte(value)})
+}
+
+func (c *headerCarrier) Keys() []string {
+	keys := make([]string, len(*c.headers))
+	for i, h := range *c.headers {
+		keys[i] = h.Key
+	}
+	return keys
 }
 
 func NewConsumer(brokers []string, topic, groupID string, logger *zap.Logger) *Consumer {
@@ -42,6 +73,8 @@ func (c *Consumer) Register(eventType domain.EventType, fn MessageHandler) {
 
 func (c *Consumer) Run(ctx context.Context) error {
 	c.logger.Info("kafka consumer started")
+	tracer := otel.Tracer(tracerName)
+
 	for {
 		msg, err := c.reader.ReadMessage(ctx)
 		if err != nil {
@@ -63,12 +96,25 @@ func (c *Consumer) Run(ctx context.Context) error {
 			continue
 		}
 
-		if err := handler(ctx, event); err != nil {
+		msgCtx := otel.GetTextMapPropagator().Extract(ctx, &headerCarrier{headers: &msg.Headers})
+		msgCtx, span := tracer.Start(msgCtx, string(event.EventType),
+			trace.WithSpanKind(trace.SpanKindConsumer),
+			trace.WithAttributes(
+				semconv.MessagingSystemKafka,
+				semconv.MessagingOperationTypeReceive,
+				semconv.MessagingDestinationName(msg.Topic),
+			),
+		)
+
+		if err := handler(msgCtx, event); err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, err.Error())
 			c.logger.Error("kafka consumer: handler error",
 				zap.String("type", string(event.EventType)),
 				zap.Error(err),
 			)
 		}
+		span.End()
 	}
 }
 

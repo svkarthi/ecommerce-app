@@ -15,3 +15,6 @@ kafka:
     - localhost:9092
   topic: inventory
   consumer_group: product-service
+
+tracing:
+  endpoint: localhost:4317

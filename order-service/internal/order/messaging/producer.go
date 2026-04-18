@@ -7,6 +7,7 @@ import (
 	"time"
 
 	kafkago "github.com/segmentio/kafka-go"
+	"go.opentelemetry.io/otel"
 
 	"order-service/internal/order/domain"
 )
@@ -37,10 +38,14 @@ func (p *producer) Publish(ctx context.Context, event domain.Event) error {
 		return fmt.Errorf("kafka producer: marshal event: %w", err)
 	}
 
+	headers := make([]kafkago.Header, 0)
+	otel.GetTextMapPropagator().Inject(ctx, &headerCarrier{headers: &headers})
+
 	if err := p.writer.WriteMessages(ctx, kafkago.Message{
-		Key:   []byte(string(event.EventType)),
-		Value: payload,
-		Time:  time.Now(),
+		Key:     []byte(string(event.EventType)),
+		Value:   payload,
+		Headers: headers,
+		Time:    time.Now(),
 	}); err != nil {
 		return fmt.Errorf("kafka producer: write message: %w", err)
 	}

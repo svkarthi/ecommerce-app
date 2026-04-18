@@ -22,6 +22,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	swaggerFiles "github.com/swaggo/files"
 	ginSwagger "github.com/swaggo/gin-swagger"
+	"go.opentelemetry.io/contrib/instrumentation/github.com/gin-gonic/gin/otelgin"
 	"go.uber.org/zap"
 
 	_ "payment-service/docs"
@@ -29,6 +30,7 @@ import (
 	"payment-service/internal/config"
 	paymentConsumer "payment-service/internal/payment/consumer"
 	paymentHandler "payment-service/internal/payment/handler"
+	"payment-service/internal/tracing"
 )
 
 func main() {
@@ -55,6 +57,14 @@ func main() {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
+	// Tracing
+	shutdownTracer, err := tracing.Init(ctx, "payment-service", cfg.Tracing.Endpoint)
+	if err != nil {
+		logger.Warn("tracing unavailable", zap.Error(err))
+	} else {
+		defer shutdownTracer(ctx)
+	}
+
 	closeConsumer := paymentConsumer.RegisterConsumerHandlers(ctx, pool, cfg.Kafka, logger)
 	defer closeConsumer()
 
@@ -62,6 +72,7 @@ func main() {
 	gin.SetMode(gin.ReleaseMode)
 
 	r := gin.New()
+	r.Use(otelgin.Middleware("payment-service"))
 	r.Use(common.Recovery(logger))
 	r.Use(common.StructuredLogger(logger))
 	r.Use(cors.New(cors.Config{

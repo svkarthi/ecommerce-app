@@ -22,13 +22,15 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	swaggerFiles "github.com/swaggo/files"
 	ginSwagger "github.com/swaggo/gin-swagger"
+	"go.opentelemetry.io/contrib/instrumentation/github.com/gin-gonic/gin/otelgin"
 	"go.uber.org/zap"
 
 	_ "order-service/docs"
 	"order-service/internal/common"
 	"order-service/internal/config"
-	orderHandler "order-service/internal/order/handler"
 	orderConsumer "order-service/internal/order/consumer"
+	orderHandler "order-service/internal/order/handler"
+	"order-service/internal/tracing"
 )
 
 func main() {
@@ -55,6 +57,14 @@ func main() {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
+	// Tracing
+	shutdownTracer, err := tracing.Init(ctx, "order-service", cfg.Tracing.Endpoint)
+	if err != nil {
+		logger.Warn("tracing unavailable", zap.Error(err))
+	} else {
+		defer shutdownTracer(ctx)
+	}
+
 	// Saga handlers
 	closeConsumers := orderConsumer.RegisterSagaHandlers(ctx, pool, cfg.Kafka, logger)
 	defer closeConsumers()
@@ -63,6 +73,7 @@ func main() {
 	gin.SetMode(gin.ReleaseMode)
 
 	r := gin.New()
+	r.Use(otelgin.Middleware("order-service"))
 	r.Use(common.Recovery(logger))
 	r.Use(common.StructuredLogger(logger))
 	r.Use(cors.New(cors.Config{

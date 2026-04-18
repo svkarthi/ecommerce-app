@@ -9,10 +9,16 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	semconv "go.opentelemetry.io/otel/semconv/v1.26.0"
 
 	"order-service/internal/order/domain"
 	"order-service/internal/order/service"
 )
+
+const tracerName = "order-service/repository"
 
 type repository struct {
 	db *pgxpool.Pool
@@ -23,14 +29,26 @@ func NewRepository(db *pgxpool.Pool) service.Repository {
 }
 
 func (r *repository) Create(ctx context.Context, o *domain.Order) error {
+	ctx, span := otel.Tracer(tracerName).Start(ctx, "repository.Create")
+	defer span.End()
+	span.SetAttributes(
+		semconv.DBSystemPostgreSQL,
+		attribute.String("db.operation", "insert"),
+		attribute.String("order.id", o.ID.String()),
+	)
+
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
 		return fmt.Errorf("repository.Create: begin tx: %w", err)
 	}
 	defer tx.Rollback(ctx)
 
 	addrJSON, err := json.Marshal(o.ShippingAddress)
 	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
 		return fmt.Errorf("repository.Create: marshal address: %w", err)
 	}
 
@@ -39,6 +57,8 @@ func (r *repository) Create(ctx context.Context, o *domain.Order) error {
 		VALUES ($1, $2, $3, $4, $5, $6, $6)
 	`, o.ID, o.CustomerID, o.TotalAmount, o.Status, addrJSON, o.CreatedAt)
 	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
 		return fmt.Errorf("repository.Create: insert order: %w", err)
 	}
 
@@ -48,6 +68,8 @@ func (r *repository) Create(ctx context.Context, o *domain.Order) error {
 			VALUES ($1, $2, $3, $4, $5, $6, $7)
 		`, item.ID, item.OrderID, item.ProductID, item.Name, item.Price, item.Quantity, item.Subtotal)
 		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, err.Error())
 			return fmt.Errorf("repository.Create: insert item: %w", err)
 		}
 	}
@@ -56,6 +78,14 @@ func (r *repository) Create(ctx context.Context, o *domain.Order) error {
 }
 
 func (r *repository) GetByID(ctx context.Context, id uuid.UUID) (*domain.Order, error) {
+	ctx, span := otel.Tracer(tracerName).Start(ctx, "repository.GetByID")
+	defer span.End()
+	span.SetAttributes(
+		semconv.DBSystemPostgreSQL,
+		attribute.String("db.operation", "select"),
+		attribute.String("order.id", id.String()),
+	)
+
 	o := &domain.Order{}
 	var addrJSON []byte
 
@@ -68,10 +98,14 @@ func (r *repository) GetByID(ctx context.Context, id uuid.UUID) (*domain.Order, 
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, domain.ErrOrderNotFound
 		}
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
 		return nil, fmt.Errorf("repository.GetByID: %w", err)
 	}
 
 	if err := json.Unmarshal(addrJSON, &o.ShippingAddress); err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
 		return nil, fmt.Errorf("repository.GetByID: unmarshal address: %w", err)
 	}
 
@@ -82,6 +116,8 @@ func (r *repository) GetByID(ctx context.Context, id uuid.UUID) (*domain.Order, 
 		ORDER BY id
 	`, id)
 	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
 		return nil, fmt.Errorf("repository.GetByID: query items: %w", err)
 	}
 	defer rows.Close()
@@ -90,11 +126,15 @@ func (r *repository) GetByID(ctx context.Context, id uuid.UUID) (*domain.Order, 
 		var item domain.OrderItem
 		if err := rows.Scan(&item.ID, &item.OrderID, &item.ProductID, &item.Name,
 			&item.Price, &item.Quantity, &item.Subtotal); err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, err.Error())
 			return nil, fmt.Errorf("repository.GetByID: scan item: %w", err)
 		}
 		o.Items = append(o.Items, item)
 	}
 	if err := rows.Err(); err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
 		return nil, fmt.Errorf("repository.GetByID: rows error: %w", err)
 	}
 
@@ -102,11 +142,22 @@ func (r *repository) GetByID(ctx context.Context, id uuid.UUID) (*domain.Order, 
 }
 
 func (r *repository) UpdateStatus(ctx context.Context, id uuid.UUID, status domain.OrderStatus) error {
+	ctx, span := otel.Tracer(tracerName).Start(ctx, "repository.UpdateStatus")
+	defer span.End()
+	span.SetAttributes(
+		semconv.DBSystemPostgreSQL,
+		attribute.String("db.operation", "update"),
+		attribute.String("order.id", id.String()),
+		attribute.String("order.status", string(status)),
+	)
+
 	result, err := r.db.Exec(ctx, `
 		UPDATE orders SET status = $1, updated_at = NOW()
 		WHERE id = $2
 	`, status, id)
 	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
 		return fmt.Errorf("repository.UpdateStatus: %w", err)
 	}
 	if result.RowsAffected() == 0 {

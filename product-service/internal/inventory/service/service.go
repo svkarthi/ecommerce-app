@@ -5,15 +5,20 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
 
 	"product-service/internal/inventory/domain"
 )
 
+const tracerName = "product-service/inventory/service"
+
 type Repository interface {
 	GetByProductID(ctx context.Context, productID string) (*domain.Inventory, error)
-	Reserve(tx pgx.Tx, productID string, qty int) error
-	Confirm(tx pgx.Tx, productID string, qty int) error
-	Release(tx pgx.Tx, productID string, qty int) error
+	Reserve(ctx context.Context, tx pgx.Tx, productID string, qty int) error
+	Confirm(ctx context.Context, tx pgx.Tx, productID string, qty int) error
+	Release(ctx context.Context, tx pgx.Tx, productID string, qty int) error
 	Update(ctx context.Context, productID string, availableStock int) error
 }
 
@@ -27,65 +32,96 @@ func NewService(db *pgxpool.Pool, repo Repository) *Service {
 }
 
 func (s *Service) GetByProductID(ctx context.Context, productID string) (*domain.Inventory, error) {
-	return s.repo.GetByProductID(ctx, productID)
+	ctx, span := otel.Tracer(tracerName).Start(ctx, "service.GetByProductID")
+	defer span.End()
+	span.SetAttributes(attribute.String("product.id", productID))
+
+	inv, err := s.repo.GetByProductID(ctx, productID)
+	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
+	}
+	return inv, err
 }
 
-func (s *Service) Reserve(req ReserveRequest) error {
-	ctx := context.Background()
+func (s *Service) Reserve(ctx context.Context, req ReserveRequest) error {
+	ctx, span := otel.Tracer(tracerName).Start(ctx, "service.Reserve")
+	defer span.End()
+	span.SetAttributes(attribute.String("order.id", req.OrderID))
 
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
 		return err
 	}
 	defer tx.Rollback(ctx)
 
 	for _, item := range req.Items {
-		if err := s.repo.Reserve(tx, item.ProductID, item.Quantity); err != nil {
+		if err := s.repo.Reserve(ctx, tx, item.ProductID, item.Quantity); err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, err.Error())
 			return err
 		}
 	}
-
 	return tx.Commit(ctx)
 }
 
-// Confirm reduces available_stock and reserved_stock after a successful order.
-func (s *Service) Confirm(req ReserveRequest) error {
-	ctx := context.Background()
+func (s *Service) Confirm(ctx context.Context, req ReserveRequest) error {
+	ctx, span := otel.Tracer(tracerName).Start(ctx, "service.Confirm")
+	defer span.End()
+	span.SetAttributes(attribute.String("order.id", req.OrderID))
 
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
 		return err
 	}
 	defer tx.Rollback(ctx)
 
 	for _, item := range req.Items {
-		if err := s.repo.Confirm(tx, item.ProductID, item.Quantity); err != nil {
+		if err := s.repo.Confirm(ctx, tx, item.ProductID, item.Quantity); err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, err.Error())
 			return err
 		}
 	}
-
 	return tx.Commit(ctx)
 }
 
-func (s *Service) Update(productID string, req UpdateRequest) error {
-	return s.repo.Update(context.Background(), productID, req.AvailableStock)
-}
-
-// Release decrements reserved_stock when an order fails or is cancelled.
-func (s *Service) Release(req ReserveRequest) error {
-	ctx := context.Background()
+func (s *Service) Release(ctx context.Context, req ReserveRequest) error {
+	ctx, span := otel.Tracer(tracerName).Start(ctx, "service.Release")
+	defer span.End()
+	span.SetAttributes(attribute.String("order.id", req.OrderID))
 
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
 		return err
 	}
 	defer tx.Rollback(ctx)
 
 	for _, item := range req.Items {
-		if err := s.repo.Release(tx, item.ProductID, item.Quantity); err != nil {
+		if err := s.repo.Release(ctx, tx, item.ProductID, item.Quantity); err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, err.Error())
 			return err
 		}
 	}
-
 	return tx.Commit(ctx)
+}
+
+func (s *Service) Update(ctx context.Context, productID string, req UpdateRequest) error {
+	ctx, span := otel.Tracer(tracerName).Start(ctx, "service.Update")
+	defer span.End()
+	span.SetAttributes(attribute.String("product.id", productID))
+
+	if err := s.repo.Update(ctx, productID, req.AvailableStock); err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
+		return err
+	}
+	return nil
 }

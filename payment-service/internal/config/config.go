@@ -12,6 +12,11 @@ type Config struct {
 	Server   ServerConfig   `mapstructure:"server"`
 	Postgres PostgresConfig `mapstructure:"postgres"`
 	Kafka    KafkaConfig    `mapstructure:"kafka"`
+	Tracing  TracingConfig  `mapstructure:"tracing"`
+}
+
+type TracingConfig struct {
+	Endpoint string `mapstructure:"endpoint"`
 }
 
 type ServerConfig struct {

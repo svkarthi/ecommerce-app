@@ -16,6 +16,7 @@ Manages the product catalog and inventory for the ecommerce platform.
 - **Messaging:** Kafka (segmentio/kafka-go)
 - **Config:** Viper (`configs/<APP_ENV>.yaml`)
 - **Logging:** Zap
+- **Tracing:** OpenTelemetry → Grafana Tempo
 - **Docs:** Swaggo (`/swagger/index.html`)
 
 ## Architecture
@@ -146,6 +147,48 @@ The `internal/messaging` package handles serialisation. Events are `domain.Event
 2. **Confirm** (order success) — decrement both `available_stock` and `reserved_stock`
 3. **Release** (order cancelled) — decrement `reserved_stock` → emit `inventory.failed`
 
+## Tracing
+
+Distributed tracing is implemented using OpenTelemetry and exports to Grafana Tempo via OTLP gRPC.
+
+### What is instrumented
+
+| Layer | Spans |
+|-------|-------|
+| HTTP | Every request via `otelgin` middleware (all product + inventory endpoints) |
+| Product service | `service.Create`, `service.GetByID`, `service.List`, `service.Update`, `service.Delete` |
+| Product repository | `repository.Create`, `repository.GetByID`, `repository.List`, `repository.Update`, `repository.Delete` |
+| Inventory service | `service.GetByProductID`, `service.Reserve`, `service.Confirm`, `service.Release`, `service.Update` |
+| Inventory repository | `repository.GetByProductID`, `repository.Reserve`, `repository.Confirm`, `repository.Release`, `repository.Update` |
+| Kafka producer | Trace context injected into message headers on publish |
+| Kafka consumer | Trace context extracted from headers; span created for `inventory.reserve` event |
+
+### Span attributes
+
+- `product.id`, `order.id`
+- `db.system = postgresql`, `db.operation`
+- `messaging.system = kafka`, `messaging.destination`
+
+### Viewing traces
+
+Open Grafana at `http://localhost:3003` → Explore → Tempo.
+
+**Search by service:** Query type: Search → Service Name: `product-service`
+
+**Useful TraceQL:**
+```
+{ resource.service.name = "product-service" && status = error }
+{ resource.service.name = "product-service" && duration > 500ms }
+```
+
+### Configuration
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `TRACING_ENDPOINT` | `localhost:4317` | OTLP gRPC collector endpoint |
+
+Tracing is non-fatal — if the collector is unreachable the service starts normally with a warning log.
+
 ## Running Locally
 
 ### Prerequisites
@@ -189,6 +232,7 @@ All values in `configs/local.yaml` can be overridden via environment variables u
 | `POSTGRES_HOST` | `localhost` | Postgres host |
 | `POSTGRES_PASSWORD` | — | Postgres password (**required**) |
 | `KAFKA_BROKERS` | `localhost:9092` | Comma-separated broker list |
+| `TRACING_ENDPOINT` | `localhost:4317` | OTLP gRPC collector endpoint |
 
 ## Docker
 

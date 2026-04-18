@@ -17,3 +17,6 @@ kafka:
   payments_topic: payments
   inventory_topic: inventory
   consumer_group: order-service
+
+tracing:
+  endpoint: localhost:4317

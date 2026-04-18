@@ -17,6 +17,7 @@ Saga orchestrator for the ecommerce platform. Creates orders and coordinates inv
 - **Messaging:** Kafka (segmentio/kafka-go)
 - **Config:** Viper (`configs/<APP_ENV>.yaml`)
 - **Logging:** Zap
+- **Tracing:** OpenTelemetry → Grafana Tempo
 - **Docs:** Swaggo (`/swagger/index.html`)
   ```bash
   swag init -g cmd/main.go --parseDependency --parseInternal
@@ -196,6 +197,61 @@ POST /orders
 { "order_id": "uuid", "amount": 59.98 }
 ```
 
+## Tracing
+
+Distributed tracing is implemented using OpenTelemetry and exports to Grafana Tempo via OTLP gRPC.
+
+### What is instrumented
+
+| Layer | Spans |
+|-------|-------|
+| HTTP | Every request via `otelgin` middleware (`POST /orders`, `GET /orders/:id`) |
+| Service | `service.CreateOrder`, `service.GetByID`, `service.UpdateStatus` |
+| Repository | `repository.Create`, `repository.GetByID`, `repository.UpdateStatus` |
+| Kafka producer | Trace context injected into message headers on publish |
+| Kafka consumer | Trace context extracted from headers; span created per event (`inventory.reserved`, `payment.success`, `payment.failed`) |
+
+Trace context propagates through Kafka headers (W3C TraceContext format), so a single `POST /orders` produces a linked trace chain across order-service → product-service → payment-service.
+
+### Span attributes
+
+- `order.id`, `order.customer_id`, `order.total_amount`, `order.status`
+- `db.system = postgresql`, `db.operation`
+- `messaging.system = kafka`, `messaging.destination`
+
+### Viewing traces
+
+Start the observability stack:
+```bash
+cd /path/to/docker-composes/observability
+docker compose up -d
+```
+
+Open Grafana at `http://localhost:3003` → Explore → Tempo.
+
+**Search by service:**
+- Query type: Search → Service Name: `order-service`
+
+**Filter by span attributes:**
+- Tags: `order.id = <uuid>`
+
+**Useful TraceQL:**
+```
+# All errors in this service
+{ resource.service.name = "order-service" && status = error }
+
+# Slow spans
+{ resource.service.name = "order-service" && duration > 500ms }
+```
+
+### Configuration
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `TRACING_ENDPOINT` | `localhost:4317` | OTLP gRPC collector endpoint |
+
+Tracing is non-fatal — if the collector is unreachable the service starts normally with a warning log.
+
 ## Running Locally
 
 ### Prerequisites
@@ -240,3 +296,4 @@ All values in `configs/local.yaml` can be overridden via environment variables u
 | `KAFKA_PAYMENTS_TOPIC` | `payments` | Topic for payment events |
 | `KAFKA_INVENTORY_TOPIC` | `inventory` | Topic for inventory events |
 | `KAFKA_CONSUMER_GROUP` | `order-service` | Consumer group ID |
+| `TRACING_ENDPOINT` | `localhost:4317` | OTLP gRPC collector endpoint |

@@ -16,6 +16,7 @@ Processes payments for the ecommerce platform.
 - **Messaging:** Kafka (segmentio/kafka-go)
 - **Config:** Viper (`configs/<APP_ENV>.yaml`)
 - **Logging:** Zap
+- **Tracing:** OpenTelemetry → Grafana Tempo
 - **Docs:** Swaggo (`/swagger/index.html`)
   swag init -g cmd/main.go --parseDependency --parseInternal
 
@@ -129,6 +130,46 @@ Base path: `/api/v1`
 { "order_id": "uuid", "reason": "amount must be greater than zero" }
 ```
 
+## Tracing
+
+Distributed tracing is implemented using OpenTelemetry and exports to Grafana Tempo via OTLP gRPC.
+
+### What is instrumented
+
+| Layer | Spans |
+|-------|-------|
+| HTTP | Every request via `otelgin` middleware (`POST /payments`, `GET /payments/:id`, `GET /payments/order/:order_id`) |
+| Service | `service.Process`, `service.GetByID`, `service.GetByOrderID` |
+| Repository | `repository.Create`, `repository.GetByID`, `repository.GetByOrderID` |
+| Kafka producer | Trace context injected into message headers on publish |
+| Kafka consumer | Trace context extracted from headers; span created for `payment.process` event |
+
+### Span attributes
+
+- `payment.id`, `payment.order_id`, `payment.amount`
+- `db.system = postgresql`, `db.operation`
+- `messaging.system = kafka`, `messaging.destination`
+
+### Viewing traces
+
+Open Grafana at `http://localhost:3003` → Explore → Tempo.
+
+**Search by service:** Query type: Search → Service Name: `payment-service`
+
+**Useful TraceQL:**
+```
+{ resource.service.name = "payment-service" && status = error }
+{ resource.service.name = "payment-service" && duration > 500ms }
+```
+
+### Configuration
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `TRACING_ENDPOINT` | `localhost:4317` | OTLP gRPC collector endpoint |
+
+Tracing is non-fatal — if the collector is unreachable the service starts normally with a warning log.
+
 ## Running Locally
 
 ### Prerequisites
@@ -173,3 +214,4 @@ All config values in `configs/local.yaml` can be overridden via environment vari
 | `KAFKA_BROKERS` | `localhost:9092` | Comma-separated broker list |
 | `KAFKA_TOPIC` | `payments` | Kafka topic |
 | `KAFKA_CONSUMER_GROUP` | `payment-service` | Consumer group ID |
+| `TRACING_ENDPOINT` | `localhost:4317` | OTLP gRPC collector endpoint |
